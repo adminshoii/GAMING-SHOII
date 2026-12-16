@@ -1,65 +1,149 @@
-// SHOII STORE — Free Fire 200-Scale Sensitivity Engine (Transparent Rule-Based + Admin Presets)
+
+// SHOII STORE — Free Fire 0–200 Sensitivity Engine
 
 const PERF_BASE = {
-  low: { general: 174, redDot: 164, scope2x: 150, scope4x: 132, sniper: 92, freeLook: 144 },
-  medium: { general: 182, redDot: 172, scope2x: 158, scope4x: 140, sniper: 100, freeLook: 154 },
-  high: { general: 188, redDot: 180, scope2x: 166, scope4x: 148, sniper: 108, freeLook: 164 },
-  flagship: { general: 193, redDot: 186, scope2x: 174, scope4x: 156, sniper: 116, freeLook: 172 }
+  low: {
+    general: 174,
+    redDot: 164,
+    scope2x: 150,
+    scope4x: 132,
+    sniper: 92,
+    freeLook: 144
+  },
+  medium: {
+    general: 182,
+    redDot: 172,
+    scope2x: 158,
+    scope4x: 140,
+    sniper: 100,
+    freeLook: 154
+  },
+  high: {
+    general: 188,
+    redDot: 180,
+    scope2x: 166,
+    scope4x: 148,
+    sniper: 108,
+    freeLook: 164
+  },
+  flagship: {
+    general: 193,
+    redDot: 186,
+    scope2x: 174,
+    scope4x: 156,
+    sniper: 116,
+    freeLook: 172
+  }
 };
 
 const STYLE_DELTA = {
-  drag_headshot: { general: 6, redDot: 8, scope2x: 5, scope4x: 2, sniper: -4, freeLook: 4 },
-  one_tap: { general: 4, redDot: 10, scope2x: 3, scope4x: -2, sniper: -6, freeLook: 0 },
-  rush: { general: 7, redDot: 6, scope2x: 7, scope4x: 4, sniper: 2, freeLook: 8 },
-  balanced: { general: 0, redDot: 0, scope2x: 0, scope4x: 0, sniper: 0, freeLook: 0 },
-  precision: { general: -6, redDot: -4, scope2x: -5, scope4x: -6, sniper: 8, freeLook: -4 }
+  drag_headshot: {
+    general: 6, redDot: 8, scope2x: 5,
+    scope4x: 2, sniper: -4, freeLook: 4
+  },
+  one_tap: {
+    general: 4, redDot: 10, scope2x: 3,
+    scope4x: -2, sniper: -6, freeLook: 0
+  },
+  rush: {
+    general: 7, redDot: 6, scope2x: 7,
+    scope4x: 4, sniper: 2, freeLook: 8
+  },
+  balanced: {
+    general: 0, redDot: 0, scope2x: 0,
+    scope4x: 0, sniper: 0, freeLook: 0
+  },
+  precision: {
+    general: -6, redDot: -4, scope2x: -5,
+    scope4x: -6, sniper: 8, freeLook: -4
+  }
 };
 
-function clamp(val, min = 40, max = 200) {
-  return Math.max(min, Math.min(max, Math.round(val)));
+function clamp(value, min = 40, max = 200) {
+  return Math.max(min, Math.min(max, Math.round(value)));
+}
+
+function normalize(value) {
+  return String(value ?? "").trim().toLowerCase();
 }
 
 /**
- * Finds the best matching admin-managed preset if available.
+ * Finds the best matching admin preset.
+ * Device, brand and model must match exactly.
  */
-export function findAdminPreset(presets, { osType, brand, model, ramGb, performance, playStyle }) {
-  if (!Array.isArray(presets) || presets.length === 0) return null;
+export function findAdminPreset(
+  presets,
+  {
+    osType,
+    brand,
+    model,
+    ramGb,
+    performance,
+    playStyle
+  }
+) {
+  if (!Array.isArray(presets) || presets.length === 0) {
+    return null;
+  }
 
-  const active = presets.filter((p) => p.is_active !== false);
-  const exactDevice = active.filter(
-    (p) =>
-      String(p.os_type).toLowerCase() === String(osType).toLowerCase() &&
-      String(p.brand_name).toLowerCase() === String(brand).toLowerCase() &&
-      String(p.model_name).toLowerCase() === String(model).toLowerCase()
-  );
+  const exactDevice = presets.filter((preset) => {
+    if (preset.is_active === false) return false;
 
-  if (exactDevice.length === 0) return null;
+    return (
+      normalize(preset.os_type) === normalize(osType) &&
+      normalize(preset.brand_name) === normalize(brand) &&
+      normalize(preset.model_name) === normalize(model)
+    );
+  });
 
-  let best = null;
+  if (!exactDevice.length) return null;
+
+  let bestPreset = null;
   let bestScore = -1;
 
   for (const preset of exactDevice) {
     let score = 0;
-    if (preset.ram_gb && String(preset.ram_gb) !== String(ramGb)) continue;
-    if (preset.performance_tier && preset.performance_tier !== performance) continue;
-    if (preset.play_style && preset.play_style !== playStyle) continue;
 
-    if (preset.ram_gb) score += 1;
+    if (
+      preset.ram_gb != null &&
+      preset.ram_gb !== "" &&
+      Number(preset.ram_gb) !== Number(ramGb)
+    ) {
+      continue;
+    }
+
+    if (
+      preset.performance_tier &&
+      normalize(preset.performance_tier) !== normalize(performance)
+    ) {
+      continue;
+    }
+
+    if (
+      preset.play_style &&
+      normalize(preset.play_style) !== normalize(playStyle)
+    ) {
+      continue;
+    }
+
+    if (preset.ram_gb != null && preset.ram_gb !== "") {
+      score += 1;
+    }
+
     if (preset.performance_tier) score += 1;
     if (preset.play_style) score += 1;
 
     if (score > bestScore) {
       bestScore = score;
-      best = preset;
+      bestPreset = preset;
     }
   }
 
-  return best;
+  return bestPreset;
 }
 
 /**
- * Generates a 0–200 Free Fire sensitivity preset using transparent rules
- * or an admin-managed model-specific preset when present.
+ * Generates Free Fire sensitivity values.
  */
 export function generateSensitivityPreset({
   osType = "android",
@@ -72,7 +156,11 @@ export function generateSensitivityPreset({
   adminPresets = [],
   variationIndex = 0
 }) {
-  const effectiveModel = model === "Other Model" && customModel.trim() ? customModel.trim() : model;
+  const effectiveModel =
+    model === "Other Model" && customModel.trim()
+      ? customModel.trim()
+      : model;
+
   const matchedAdmin = findAdminPreset(adminPresets, {
     osType,
     brand,
@@ -83,10 +171,25 @@ export function generateSensitivityPreset({
   });
 
   if (matchedAdmin) {
+    const values = {
+      general: Number(matchedAdmin.general),
+      redDot: Number(matchedAdmin.red_dot),
+      scope2x: Number(matchedAdmin.scope_2x),
+      scope4x: Number(matchedAdmin.scope_4x),
+      sniper: Number(matchedAdmin.sniper_scope),
+      freeLook: Number(matchedAdmin.free_look)
+    };
+
+    for (const key of Object.keys(values)) {
+      values[key] = clamp(values[key]);
+    }
+
     return {
       source: "admin",
       sourceLabel: "Admin Custom Preset (200 Scale)",
-      notes: matchedAdmin.notes || "Custom preset configured by SHOII STORE admin.",
+      notes:
+        matchedAdmin.notes ||
+        "Custom preset configured by SHOII STORE admin.",
       profile: {
         osType,
         brand,
@@ -95,14 +198,7 @@ export function generateSensitivityPreset({
         performance,
         playStyle
       },
-      values: {
-        general: Number(matchedAdmin.general),
-        redDot: Number(matchedAdmin.red_dot),
-        scope2x: Number(matchedAdmin.scope_2x),
-        scope4x: Number(matchedAdmin.scope_4x),
-        sniper: Number(matchedAdmin.sniper_scope),
-        freeLook: Number(matchedAdmin.free_look)
-      }
+      values
     };
   }
 
@@ -110,28 +206,53 @@ export function generateSensitivityPreset({
   const styleAdj = STYLE_DELTA[playStyle] || STYLE_DELTA.balanced;
 
   const ramNum = Number(ramGb) || 6;
-  const ramAdj = ramNum <= 3 ? -4 : ramNum === 4 ? -2 : ramNum >= 12 ? 4 : ramNum >= 8 ? 2 : 0;
 
-  // iOS touch sampling responds slightly faster per unit
-  const osAdj = osType === "ios" ? -3 : 0;
+  const ramAdj =
+    ramNum <= 3
+      ? -4
+      : ramNum === 4
+        ? -2
+        : ramNum >= 12
+          ? 4
+          : ramNum >= 8
+            ? 2
+            : 0;
 
-  // Controlled variation for "Generate Again" (0, +2, -2, +4, -3)
+  const osAdj = normalize(osType) === "ios" ? -3 : 0;
+
   const offsets = [0, 2, -2, 4, -3];
-  const fineTune = offsets[Math.abs(variationIndex) % offsets.length];
+  const index = Math.abs(Number(variationIndex) || 0);
+  const fineTune = offsets[index % offsets.length];
 
   const values = {
-    general: clamp(base.general + styleAdj.general + ramAdj + osAdj + fineTune),
-    redDot: clamp(base.redDot + styleAdj.redDot + ramAdj + osAdj + fineTune),
-    scope2x: clamp(base.scope2x + styleAdj.scope2x + ramAdj + osAdj + fineTune),
-    scope4x: clamp(base.scope4x + styleAdj.scope4x + Math.round(ramAdj / 2) + fineTune),
-    sniper: clamp(base.sniper + styleAdj.sniper + fineTune),
-    freeLook: clamp(base.freeLook + styleAdj.freeLook + ramAdj + fineTune)
+    general: clamp(
+      base.general + styleAdj.general + ramAdj + osAdj + fineTune
+    ),
+    redDot: clamp(
+      base.redDot + styleAdj.redDot + ramAdj + osAdj + fineTune
+    ),
+    scope2x: clamp(
+      base.scope2x + styleAdj.scope2x + ramAdj + osAdj + fineTune
+    ),
+    scope4x: clamp(
+      base.scope4x +
+      styleAdj.scope4x +
+      Math.round(ramAdj / 2) +
+      fineTune
+    ),
+    sniper: clamp(
+      base.sniper + styleAdj.sniper + fineTune
+    ),
+    freeLook: clamp(
+      base.freeLook + styleAdj.freeLook + ramAdj + fineTune
+    )
   };
 
   return {
     source: "rule",
     sourceLabel: "Starting Preset (0–200 Scale)",
-    notes: "Calibrated for Free Fire's 0–200 sensitivity scale from your device tier, RAM, and play style. Test in Training Mode and fine-tune +/- 5.",
+    notes:
+      "Starting sensitivity calculated from device tier, RAM and play style. Test in Training Mode and fine-tune by +/- 5.",
     profile: {
       osType,
       brand,
@@ -144,8 +265,12 @@ export function generateSensitivityPreset({
   };
 }
 
+/**
+ * Formats generated sensitivity for copying.
+ */
 export function formatSensitivityForClipboard(result) {
   const { profile, values, sourceLabel } = result;
+
   return [
     "SHOII STORE — Free Fire Sensitivity Preset (0–200 Scale)",
     `Preset Type: ${sourceLabel}`,
@@ -159,4 +284,5 @@ export function formatSensitivityForClipboard(result) {
     `Sniper Scope: ${values.sniper} / 200`,
     `Free Look: ${values.freeLook} / 200`
   ].join("\n");
-}
+  }
+    
