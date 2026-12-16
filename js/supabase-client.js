@@ -1,3 +1,4 @@
+
 // SHOII STORE — Supabase REST, Auth & Storage Client with Static Fallback & Auto Token Refresh
 import {
   DEFAULT_DEVICE_CATALOG,
@@ -52,26 +53,38 @@ let refreshPromise = null;
 
 export async function refreshAccessToken() {
   if (refreshPromise) return refreshPromise;
+
   refreshPromise = (async () => {
     const session = getStoredSession();
     if (!session?.refresh_token || !isSupabaseConfigured()) return null;
+
     const { supabaseUrl, supabaseAnonKey } = getConfig();
+
     try {
-      const res = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
-        method: "POST",
-        headers: {
-          apikey: supabaseAnonKey,
-          Authorization: `Bearer ${supabaseAnonKey}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ refresh_token: session.refresh_token })
-      });
+      const res = await fetch(
+        `${supabaseUrl}/auth/v1/token?grant_type=refresh_token`,
+        {
+          method: "POST",
+          headers: {
+            apikey: supabaseAnonKey,
+            Authorization: `Bearer ${supabaseAnonKey}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            refresh_token: session.refresh_token
+          })
+        }
+      );
+
       if (!res.ok) return null;
+
       const data = await res.json();
+
       if (data && data.access_token) {
         setStoredSession(data);
         return data;
       }
+
       return null;
     } catch {
       return null;
@@ -79,10 +92,20 @@ export async function refreshAccessToken() {
       refreshPromise = null;
     }
   })();
+
   return refreshPromise;
 }
 
-async function sbFetch(path, { method = "GET", body, headers = {}, authToken, _retried = false } = {}) {
+async function sbFetch(
+  path,
+  {
+    method = "GET",
+    body,
+    headers = {},
+    authToken,
+    _retried = false
+  } = {}
+) {
   const { supabaseUrl, supabaseAnonKey } = getConfig();
   const stored = getStoredSession();
   const token = authToken || stored?.access_token || supabaseAnonKey;
@@ -93,20 +116,32 @@ async function sbFetch(path, { method = "GET", body, headers = {}, authToken, _r
     ...headers
   };
 
-  if (body && !(body instanceof FormData) && !(body instanceof Blob) && !(body instanceof File)) {
+  if (
+    body &&
+    !(body instanceof FormData) &&
+    !(body instanceof Blob) &&
+    !(body instanceof File)
+  ) {
     finalHeaders["Content-Type"] = "application/json";
   }
 
   const res = await fetch(`${supabaseUrl}${path}`, {
     method,
     headers: finalHeaders,
-    body: body && typeof body === "object" && !(body instanceof FormData) && !(body instanceof Blob) && !(body instanceof File)
-      ? JSON.stringify(body)
-      : body
+    body:
+      body &&
+      typeof body === "object" &&
+      !(body instanceof FormData) &&
+      !(body instanceof Blob) &&
+      !(body instanceof File)
+        ? JSON.stringify(body)
+        : body
   });
 
   const text = await res.text();
+
   let json = null;
+
   try {
     json = text ? JSON.parse(text) : null;
   } catch {
@@ -114,14 +149,35 @@ async function sbFetch(path, { method = "GET", body, headers = {}, authToken, _r
   }
 
   if (!res.ok) {
-    const rawMsg = json?.msg || json?.message || json?.error_description || json?.error || `HTTP ${res.status}`;
-    const isJwtExpired = res.status === 401 || /jwt expired|invalid jwt|token.*expired/i.test(String(rawMsg));
-    if (isJwtExpired && !_retried && !authToken && stored?.refresh_token) {
+    const rawMsg =
+      json?.msg ||
+      json?.message ||
+      json?.error_description ||
+      json?.error ||
+      `HTTP ${res.status}`;
+
+    const isJwtExpired =
+      res.status === 401 ||
+      /jwt expired|invalid jwt|token.*expired/i.test(String(rawMsg));
+
+    if (
+      isJwtExpired &&
+      !_retried &&
+      !authToken &&
+      stored?.refresh_token
+    ) {
       const refreshed = await refreshAccessToken();
+
       if (refreshed?.access_token) {
-        return sbFetch(path, { method, body, headers, _retried: true });
+        return sbFetch(path, {
+          method,
+          body,
+          headers,
+          _retried: true
+        });
       }
     }
+
     throw new Error(rawMsg);
   }
 
@@ -130,43 +186,71 @@ async function sbFetch(path, { method = "GET", body, headers = {}, authToken, _r
 
 export async function signInWithPassword(email, password) {
   if (!isSupabaseConfigured()) {
-    throw new Error("Supabase is not configured. Add SUPABASE_URL and SUPABASE_ANON_KEY to js/config.js.");
+    throw new Error(
+      "Supabase is not configured. Add SUPABASE_URL and SUPABASE_ANON_KEY to js/config.js."
+    );
   }
 
-  const data = await sbFetch("/auth/v1/token?grant_type=password", {
-    method: "POST",
-    body: { email, password },
-    authToken: getConfig().supabaseAnonKey
-  });
+  const data = await sbFetch(
+    "/auth/v1/token?grant_type=password",
+    {
+      method: "POST",
+      body: { email, password },
+      authToken: getConfig().supabaseAnonKey
+    }
+  );
 
   setStoredSession(data);
-  const adminRecord = await verifyAdminRole(data.access_token, data.user?.id);
+
+  const adminRecord = await verifyAdminRole(
+    data.access_token,
+    data.user?.id
+  );
+
   if (!adminRecord) {
     setStoredSession(null);
-    throw new Error("This account does not have admin permissions in public.admin_users.");
+    throw new Error(
+      "This account does not have admin permissions in public.admin_users."
+    );
   }
-  return { ...data, adminRole: adminRecord.role || "owner" };
+
+  return {
+    ...data,
+    adminRole: adminRecord.role || "owner"
+  };
 }
 
 export async function signOut() {
   const session = getStoredSession();
+
   if (session?.access_token && isSupabaseConfigured()) {
     try {
-      await sbFetch("/auth/v1/logout", { method: "POST", authToken: session.access_token });
+      await sbFetch("/auth/v1/logout", {
+        method: "POST",
+        authToken: session.access_token
+      });
     } catch {
       // Clear local session regardless
     }
   }
+
   setStoredSession(null);
 }
 
 export async function verifyAdminRole(accessToken, userId) {
-  if (!accessToken || !userId || !isSupabaseConfigured()) return null;
+  if (!accessToken || !userId || !isSupabaseConfigured()) {
+    return null;
+  }
+
   try {
-    const rows = await sbFetch(`/rest/v1/admin_users?user_id=eq.${encodeURIComponent(userId)}&select=user_id,email,role`, {
-      authToken: accessToken
-    });
-    return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+    const rows = await sbFetch(
+      `/rest/v1/admin_users?user_id=eq.${encodeURIComponent(userId)}&select=user_id,email,role`,
+      { authToken: accessToken }
+    );
+
+    return Array.isArray(rows) && rows.length > 0
+      ? rows[0]
+      : null;
   } catch {
     return null;
   }
@@ -174,29 +258,48 @@ export async function verifyAdminRole(accessToken, userId) {
 
 export async function getActiveAdminSession() {
   if (!isSupabaseConfigured()) return null;
+
   let session = getStoredSession();
+
   if (!session?.access_token) return null;
 
   try {
     let user;
+
     try {
-      user = await sbFetch("/auth/v1/user", { authToken: session.access_token });
+      user = await sbFetch("/auth/v1/user", {
+        authToken: session.access_token
+      });
     } catch {
       const refreshed = await refreshAccessToken();
+
       if (!refreshed?.access_token) {
         setStoredSession(null);
         return null;
       }
+
       session = refreshed;
-      user = await sbFetch("/auth/v1/user", { authToken: session.access_token });
+
+      user = await sbFetch("/auth/v1/user", {
+        authToken: session.access_token
+      });
     }
 
-    const adminRecord = await verifyAdminRole(session.access_token, user.id);
+    const adminRecord = await verifyAdminRole(
+      session.access_token,
+      user.id
+    );
+
     if (!adminRecord) {
       setStoredSession(null);
       return null;
     }
-    return { ...session, user, adminRole: adminRecord.role || "owner" };
+
+    return {
+      ...session,
+      user,
+      adminRole: adminRecord.role || "owner"
+    };
   } catch {
     setStoredSession(null);
     return null;
@@ -204,34 +307,52 @@ export async function getActiveAdminSession() {
 }
 
 /**
- * Loads public store data from Supabase (or static fallback store-data.json + defaults).
+ * Loads public store data from Supabase
+ * or static fallback store-data.json + defaults.
  */
 export async function fetchStoreData({ includeHidden = false } = {}) {
   if (!isSupabaseConfigured()) {
-    let staticJson = { accounts: [], proofs: [], feedback: [] };
+    let staticJson = {
+      accounts: [],
+      proofs: [],
+      feedback: []
+    };
+
     try {
-      const res = await fetch("store-data.json", { cache: "no-store" });
-      if (res.ok) staticJson = await res.json();
+      const res = await fetch("store-data.json", {
+        cache: "no-store"
+      });
+
+      if (res.ok) {
+        staticJson = await res.json();
+      }
     } catch {
       // Use empty defaults
     }
 
-    const accounts = Array.isArray(staticJson.accounts) ? staticJson.accounts : [];
-    const customProofs = Array.isArray(staticJson.proofs) && staticJson.proofs.length > 0
-      ? staticJson.proofs.map((p, idx) => ({
-          id: p.id || `proof-${idx}`,
-          title: p.title || `Customer Feedback #${idx + 1}`,
-          image_url: p.image_url || p.image,
-          is_visible: true,
-          sort_order: idx + 1
-        }))
-      : DEFAULT_FEEDBACK_SCREENSHOTS;
+    const accounts = Array.isArray(staticJson.accounts)
+      ? staticJson.accounts
+      : [];
+
+    const customProofs =
+      Array.isArray(staticJson.proofs) &&
+      staticJson.proofs.length > 0
+        ? staticJson.proofs.map((p, idx) => ({
+            id: p.id || `proof-${idx}`,
+            title: p.title || `Customer Feedback #${idx + 1}`,
+            image_url: p.image_url || p.image,
+            is_visible: true,
+            sort_order: idx + 1
+          }))
+        : DEFAULT_FEEDBACK_SCREENSHOTS;
 
     return {
       mode: "static",
       accounts,
       feedbackScreenshots: customProofs,
-      textReviews: Array.isArray(staticJson.feedback) ? staticJson.feedback : [],
+      textReviews: Array.isArray(staticJson.feedback)
+        ? staticJson.feedback
+        : [],
       allFeedbackItems: customProofs,
       hasCustomFeedbackInDb: false,
       helpItems: DEFAULT_HELP_ITEMS,
@@ -241,7 +362,10 @@ export async function fetchStoreData({ includeHidden = false } = {}) {
     };
   }
 
-  const visibleFilter = includeHidden ? "" : "&is_visible=eq.true";
+  const visibleFilter = includeHidden
+    ? ""
+    : "&is_visible=eq.true";
+
   const [
     accounts,
     feedbackRows,
@@ -251,48 +375,126 @@ export async function fetchStoreData({ includeHidden = false } = {}) {
     modelRows,
     presetRows
   ] = await Promise.all([
-    sbFetch("/rest/v1/accounts?select=*&order=sort_order.asc,created_at.desc"),
-    sbFetch(`/rest/v1/feedback_items?select=*${visibleFilter}&order=sort_order.asc,created_at.desc`),
-    sbFetch(`/rest/v1/help_items?select=*${visibleFilter}&order=sort_order.asc`),
+    sbFetch(
+      "/rest/v1/accounts?select=*&order=sort_order.asc,created_at.desc"
+    ),
+    sbFetch(
+      `/rest/v1/feedback_items?select=*${visibleFilter}&order=sort_order.asc,created_at.desc`
+    ),
+    sbFetch(
+      `/rest/v1/help_items?select=*${visibleFilter}&order=sort_order.asc`
+    ),
     sbFetch("/rest/v1/site_content?select=*"),
-    sbFetch("/rest/v1/device_brands?select=*&is_active=eq.true&order=sort_order.asc,name.asc"),
-    sbFetch("/rest/v1/device_models?select=*&is_active=eq.true&order=sort_order.asc,name.asc"),
-    sbFetch("/rest/v1/sensitivity_presets?select=*&order=created_at.desc")
+    sbFetch(
+      "/rest/v1/device_brands?select=*&is_active=eq.true&order=sort_order.asc,name.asc"
+    ),
+    sbFetch(
+      "/rest/v1/device_models?select=*&is_active=eq.true&order=sort_order.asc,name.asc"
+    ),
+    sbFetch(
+      "/rest/v1/sensitivity_presets?select=*&order=created_at.desc"
+    )
   ]);
 
   const siteContent = { ...DEFAULT_SITE_CONTENT };
+
   for (const row of contentRows || []) {
-    if (row.key) siteContent[row.key] = row.value;
+    if (row.key) {
+      siteContent[row.key] = row.value;
+    }
   }
 
-  let deviceCatalog = DEFAULT_DEVICE_CATALOG;
-  if (Array.isArray(brandRows) && brandRows.length > 0) {
-    deviceCatalog = { android: {}, ios: {} };
-    for (const b of brandRows) {
-      const models = (modelRows || [])
-        .filter((m) => m.brand_id === b.id)
-        .map((m) => m.name);
-      if (!models.includes("Other Model")) models.push("Other Model");
-      if (deviceCatalog[b.os_type]) {
-        deviceCatalog[b.os_type][b.name] = models;
-      }
+  // Start with the COMPLETE default catalog.
+  // Database entries are merged into it instead of replacing it.
+  const deviceCatalog = {
+    android: Object.fromEntries(
+      Object.entries(DEFAULT_DEVICE_CATALOG.android || {}).map(
+        ([brand, models]) => [
+          brand,
+          [...models]
+        ]
+      )
+    ),
+    ios: Object.fromEntries(
+      Object.entries(DEFAULT_DEVICE_CATALOG.ios || {}).map(
+        ([brand, models]) => [
+          brand,
+          [...models]
+        ]
+      )
+    )
+  };
+
+  // Add active brands and models managed through the admin panel.
+  for (const brandRow of brandRows || []) {
+    const osType = String(
+      brandRow.os_type || ""
+    ).trim().toLowerCase();
+
+    const brandName = String(
+      brandRow.name || ""
+    ).trim();
+
+    if (
+      !brandName ||
+      !Object.prototype.hasOwnProperty.call(deviceCatalog, osType)
+    ) {
+      continue;
     }
-    if (Object.keys(deviceCatalog.android).length === 0) deviceCatalog.android = DEFAULT_DEVICE_CATALOG.android;
-    if (Object.keys(deviceCatalog.ios).length === 0) deviceCatalog.ios = DEFAULT_DEVICE_CATALOG.ios;
+
+    const databaseModels = (modelRows || [])
+      .filter(
+        (modelRow) =>
+          String(modelRow.brand_id) === String(brandRow.id)
+      )
+      .map((modelRow) =>
+        String(modelRow.name || "").trim()
+      )
+      .filter(Boolean);
+
+    const existingModels =
+      deviceCatalog[osType][brandName] || [];
+
+    deviceCatalog[osType][brandName] = [
+      ...new Set([
+        ...existingModels,
+        ...databaseModels,
+        "Other Model"
+      ])
+    ];
   }
 
   const rawFeedback = feedbackRows || [];
-  const screenshots = rawFeedback.filter((f) => f.image_url);
-  const textReviews = rawFeedback.filter((f) => f.message && !f.image_url);
+
+  const screenshots = rawFeedback.filter(
+    (f) => f.image_url
+  );
+
+  const textReviews = rawFeedback.filter(
+    (f) => f.message && !f.image_url
+  );
 
   return {
     mode: "supabase",
     accounts: accounts || [],
-    feedbackScreenshots: screenshots.length > 0 ? screenshots : (includeHidden && rawFeedback.length > 0 ? [] : DEFAULT_FEEDBACK_SCREENSHOTS),
+    feedbackScreenshots:
+      screenshots.length > 0
+        ? screenshots
+        : (
+            includeHidden && rawFeedback.length > 0
+              ? []
+              : DEFAULT_FEEDBACK_SCREENSHOTS
+          ),
     textReviews,
-    allFeedbackItems: rawFeedback.length > 0 ? rawFeedback : DEFAULT_FEEDBACK_SCREENSHOTS,
+    allFeedbackItems:
+      rawFeedback.length > 0
+        ? rawFeedback
+        : DEFAULT_FEEDBACK_SCREENSHOTS,
     hasCustomFeedbackInDb: rawFeedback.length > 0,
-    helpItems: (helpRows && helpRows.length > 0) ? helpRows : DEFAULT_HELP_ITEMS,
+    helpItems:
+      helpRows && helpRows.length > 0
+        ? helpRows
+        : DEFAULT_HELP_ITEMS,
     siteContent,
     deviceCatalog,
     sensitivityPresets: presetRows || [],
@@ -302,46 +504,99 @@ export async function fetchStoreData({ includeHidden = false } = {}) {
 }
 
 function inferImageMime(file) {
-  if (file.type && ["image/jpeg", "image/png", "image/webp"].includes(file.type.toLowerCase())) {
+  if (
+    file.type &&
+    ["image/jpeg", "image/png", "image/webp"].includes(
+      file.type.toLowerCase()
+    )
+  ) {
     return file.type.toLowerCase();
   }
-  const ext = (file.name.split(".").pop() || "").toLowerCase();
+
+  const ext = (file.name.split(".").pop() || "")
+    .toLowerCase();
+
   if (ext === "png") return "image/png";
   if (ext === "webp") return "image/webp";
-  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+
+  if (ext === "jpg" || ext === "jpeg") {
+    return "image/jpeg";
+  }
+
   return file.type || "image/jpeg";
 }
 
 /**
- * Uploads an original file directly to Supabase Storage WITHOUT recompressing or resizing.
+ * Uploads an original file directly to Supabase Storage
+ * WITHOUT recompressing or resizing.
  */
-export async function uploadOriginalFile(bucket, file, folder = "") {
-  if (!file) throw new Error("No file selected for upload.");
+export async function uploadOriginalFile(
+  bucket,
+  file,
+  folder = ""
+) {
+  if (!file) {
+    throw new Error("No file selected for upload.");
+  }
+
   const { supabaseUrl } = getConfig();
   const mime = inferImageMime(file);
-  if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) {
-    throw new Error(`Unsupported image format (${file.name}). Please use JPG, PNG, or WebP.`);
+
+  if (
+    !["image/jpeg", "image/png", "image/webp"].includes(mime)
+  ) {
+    throw new Error(
+      `Unsupported image format (${file.name}). Please use JPG, PNG, or WebP.`
+    );
   }
 
-  const maxBytes = bucket === "feedback-images" ? 15 * 1024 * 1024 : 10 * 1024 * 1024;
+  const maxBytes =
+    bucket === "feedback-images"
+      ? 15 * 1024 * 1024
+      : 10 * 1024 * 1024;
+
   if (file.size > maxBytes) {
-    throw new Error(`${file.name} exceeds the ${Math.round(maxBytes / (1024 * 1024))}MB limit.`);
+    throw new Error(
+      `${file.name} exceeds the ${Math.round(
+        maxBytes / (1024 * 1024)
+      )}MB limit.`
+    );
   }
 
-  const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
-  const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const cleanFolder = folder ? folder.replace(/^\/+|\/+$/g, "") : "";
-  const objectPath = cleanFolder ? `${cleanFolder}/${safeName}` : safeName;
-  const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
+  const ext =
+    mime === "image/png"
+      ? "png"
+      : mime === "image/webp"
+        ? "webp"
+        : "jpg";
 
-  await sbFetch(`/storage/v1/object/${encodeURIComponent(bucket)}/${encodedPath}`, {
-    method: "POST",
-    body: file,
-    headers: {
-      "Content-Type": mime,
-      "x-upsert": "true"
+  const safeName =
+    `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+  const cleanFolder = folder
+    ? folder.replace(/^\/+|\/+$/g, "")
+    : "";
+
+  const objectPath = cleanFolder
+    ? `${cleanFolder}/${safeName}`
+    : safeName;
+
+  const encodedPath = objectPath
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/");
+
+  await sbFetch(
+    `/storage/v1/object/${encodeURIComponent(bucket)}/${encodedPath}`,
+    {
+      method: "POST",
+      body: file,
+      headers: {
+        "Content-Type": mime,
+        "x-upsert": "true"
+      }
     }
-  });
+  );
 
   return {
     path: objectPath,
@@ -353,28 +608,41 @@ export async function dbInsert(table, payload) {
   return sbFetch(`/rest/v1/${table}`, {
     method: "POST",
     body: payload,
-    headers: { Prefer: "return=representation" }
+    headers: {
+      Prefer: "return=representation"
+    }
   });
 }
 
 export async function dbUpdate(table, matchQuery, payload) {
-  return sbFetch(`/rest/v1/${table}?${matchQuery}`, {
-    method: "PATCH",
-    body: payload,
-    headers: { Prefer: "return=representation" }
-  });
+  return sbFetch(
+    `/rest/v1/${table}?${matchQuery}`,
+    {
+      method: "PATCH",
+      body: payload,
+      headers: {
+        Prefer: "return=representation"
+      }
+    }
+  );
 }
 
 export async function dbUpsert(table, payload) {
   return sbFetch(`/rest/v1/${table}`, {
     method: "POST",
     body: payload,
-    headers: { Prefer: "resolution=merge-duplicates,return=representation" }
+    headers: {
+      Prefer: "resolution=merge-duplicates,return=representation"
+    }
   });
 }
 
 export async function dbDelete(table, matchQuery) {
-  return sbFetch(`/rest/v1/${table}?${matchQuery}`, {
-    method: "DELETE"
-  });
-}
+  return sbFetch(
+    `/rest/v1/${table}?${matchQuery}`,
+    {
+      method: "DELETE"
+    }
+  );
+    }
+  
